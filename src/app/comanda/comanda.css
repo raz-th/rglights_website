@@ -1,0 +1,882 @@
+/* Editorul: tabloul în 3D pe toată înălțimea, pașii comenzii în dreapta */
+.editor {
+    /* Fără zoom pe pagină: două degete măresc doar poza din ramă. Derularea rămâne. */
+    touch-action: pan-x pan-y;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 29rem;
+    height: 100svh;
+    min-height: 560px;
+    /* clip, nu hidden: altfel focusul pe un element din panou ar derula toată pagina */
+    overflow: clip;
+    transition: grid-template-columns 0.7s var(--glide);
+    --glide: cubic-bezier(0.3, 0, 0.1, 1);
+}
+
+/* Cât alegi rama, tabloul are tot ecranul; panoul își face loc după aceea */
+.editor:has(.editor__stage--browsing) {
+    grid-template-columns: minmax(0, 1fr) 0rem;
+}
+
+.editor__stage {
+    position: relative;
+    margin: var(--frame);
+    border-radius: var(--radius);
+    background: #17110D;
+    transition: margin 0.7s var(--glide), border-radius 0.7s var(--glide);
+}
+
+.editor__stage--browsing {
+    margin: 0;
+    border-radius: 0;
+}
+
+.editor__stage--browsing :is(.notch, .editor__turn) {
+    display: none;
+}
+
+/* La răsfoire, titlul și numele ramei trec peste luminițe și peste masă */
+.editor__stage::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(rgb(20 14 10 / 0.85), rgb(20 14 10 / 0.7) 14%, transparent 24%, transparent 72%, rgb(20 14 10 / 0.8) 82%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.5s;
+}
+
+.editor__stage--browsing::after {
+    opacity: 1;
+}
+
+.editor__canvas,
+.editor__canvas canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.editor__canvas {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: var(--radius);
+    cursor: grab;
+    /* degetul ținut pe poză nu selectează și nu deschide meniul telefonului */
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.editor__canvas:active {
+    cursor: grabbing;
+}
+
+.editor__stageNote {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 2rem;
+    text-align: center;
+    pointer-events: none;
+}
+
+/* Stins / aprins, în decupajul din colț */
+.editor__light {
+    display: flex;
+    padding: 0.25rem;
+    border-radius: 2rem;
+    background: var(--surface);
+}
+
+.editor__light button,
+.editor__turn button,
+.editor__steps button,
+.editor__reset {
+    min-height: 44px;
+    border: 0;
+    border-radius: 2rem;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+}
+
+.editor__light button {
+    padding: 0 1.2rem;
+    font-weight: 600;
+}
+
+.editor__light button[aria-pressed='true'] {
+    background: var(--text);
+    color: var(--bg);
+}
+
+.editor__light button[aria-pressed='false']:hover,
+.editor__steps button:not(:disabled, [aria-current]):hover,
+.editor__reset:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+}
+
+.editor__turn {
+    position: absolute;
+    left: 1rem;
+    bottom: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.editor__turn button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    background: #2E2621;
+    pointer-events: auto;
+}
+
+.editor__turn button:hover {
+    background: var(--text);
+    color: var(--bg);
+}
+
+.editor__turn span {
+    margin-left: 0.5rem;
+}
+
+/* Panoul cu pași */
+.editor__panel {
+    animation: editor-appear 0.5s 0.2s backwards;
+    width: 29rem;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 1.25rem 2rem 0 1rem;
+}
+
+.editor__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.editor__top .landingPage__brand {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    text-decoration: none;
+}
+
+.landingPage .editor__title {
+    margin: 0.75rem 0 1.25rem;
+    font-size: clamp(2rem, 3.2vw, 2.8rem);
+}
+
+.landingPage .editor__step h2 {
+    margin-bottom: 1rem;
+    font-size: 1.6rem;
+}
+
+.editor__step h2:focus {
+    outline: none;
+}
+
+.editor__steps {
+    display: flex;
+    margin: 0;
+    padding: 0;
+    border-bottom: 1px solid var(--line);
+    list-style: none;
+}
+
+.editor__steps button {
+    margin-right: 1.25rem;
+    padding: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    color: var(--text-soft);
+    white-space: nowrap;
+}
+
+.editor__steps button[aria-current] {
+    border-bottom-color: var(--text);
+    color: var(--text);
+    font-weight: 600;
+}
+
+.editor__steps button:disabled {
+    opacity: 0.65;
+}
+
+.editor__steps span {
+    font-family: var(--font-title), Georgia, serif;
+    font-size: 1.2em;
+}
+
+.editor__step {
+    flex: 1;
+    min-height: 0;
+    /* Loc pentru conturul de focus, pe care derularea l-ar tăia */
+    margin: 0 -0.6rem;
+    padding: 1.25rem 0.6rem;
+    overflow-y: auto;
+}
+
+.editor fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.editor legend {
+    padding: 0;
+}
+
+.editor__hint {
+    color: var(--text-soft);
+    font-size: 0.95rem;
+    line-height: 1.45;
+}
+
+.landingPage .editor__hint {
+    margin-top: 1rem;
+}
+
+.landingPage .editor__error {
+    margin-top: 1rem;
+    padding-left: 0.9rem;
+    border-left: 3px solid #FF9C9C;
+    color: #FFC4C4;
+}
+
+.editor__drop {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 8rem;
+    padding: 1rem;
+    border: 1px dashed var(--text-soft);
+    border-radius: var(--radius);
+    background: var(--surface);
+    text-align: center;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.editor__drop:hover,
+.editor__drop--over {
+    border-color: var(--text);
+    background: #2A231F;
+}
+
+.editor__drop:focus-within {
+    outline: 3px solid var(--text);
+    outline-offset: 4px;
+}
+
+.editor__drop input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+
+.editor__drop span {
+    color: var(--text-soft);
+}
+
+.landingPage .editor__crop {
+    margin-top: 1.75rem;
+}
+
+.editor__crop legend {
+    font-weight: 600;
+}
+
+.editor__slider {
+    display: grid;
+    grid-template-columns: 8.5rem 1fr;
+    align-items: center;
+    min-height: 44px;
+}
+
+.editor__slider input {
+    width: 100%;
+    height: 44px;
+    margin: 0;
+    accent-color: var(--text);
+    cursor: pointer;
+}
+
+.editor__slider input:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.editor__reset {
+    padding: 0;
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+}
+
+.editor__field {
+    display: block;
+    margin-bottom: 1.25rem;
+}
+
+.editor__field span {
+    display: block;
+    margin-bottom: 0.4rem;
+    font-weight: 600;
+}
+
+.editor__field input {
+    width: 100%;
+    min-height: 50px;
+    padding: 0 1rem;
+    border: 1px solid #85786B;
+    border-radius: 0.6rem;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+}
+
+.editor__field input::placeholder {
+    color: #A89B8C;
+    opacity: 1;
+}
+
+.landingPage .editor__summary {
+    margin-bottom: 1.5rem;
+}
+
+.editor__summary>div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding: 0.55rem 0;
+    border-top: 1px solid var(--line);
+}
+
+.editor__summary dt {
+    flex: none;
+    color: var(--text-soft);
+}
+
+.editor__summary dd {
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+.landingPage .editor__detailsTitle {
+    margin: 2rem 0 0.75rem;
+    font-size: 1.3rem;
+}
+
+.editor__send {
+    display: grid;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+}
+
+.editor__send .landingPage__outlineCta {
+    justify-content: center;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+}
+
+.editor__send .landingPage__outlineCta:hover {
+    background: var(--text);
+    color: var(--bg);
+}
+
+.landingPage .editor__send .editor__hint {
+    margin: 0;
+}
+
+.editor__next {
+    padding: 1rem 0 1.25rem;
+    background: var(--bg);
+}
+
+.editor__next .button {
+    width: 100%;
+}
+
+.landingPage .editor__next .editor__hint {
+    margin-top: 0.5rem;
+}
+
+.editor__stage--editing .editor__canvas {
+    cursor: move;
+}
+
+.editor__forTouch {
+    display: none;
+}
+
+@media (pointer: coarse) {
+    .editor__forTouch {
+        display: inline;
+    }
+
+    .editor__forMouse {
+        display: none;
+    }
+}
+
+/* Telefon culcat: panoul derulează întreg, altfel pașii nu mai au loc */
+@media (max-height: 520px) {
+    .editor {
+        min-height: 0;
+    }
+
+    .editor__panel {
+        overflow-y: auto;
+    }
+
+    .editor__title {
+        display: none;
+    }
+
+    .editor__step {
+        flex: none;
+        overflow: visible;
+    }
+}
+
+/*
+ * Telefon și tabletă în picioare: tabloul pe tot ecranul, setările într-un sertar (Vaul).
+ * Aceeași regulă e în Editor.js, în COMPACT.
+ */
+@media (max-width: 600px), (max-width: 860px) and (orientation: portrait) {
+    .editor {
+        display: block;
+        height: 100dvh;
+        min-height: 0;
+    }
+
+    .editor__stage {
+        position: fixed;
+        inset: 0;
+        margin: 0;
+        border-radius: 0;
+    }
+
+    .editor__canvas {
+        border-radius: 0;
+    }
+
+    .editor__stage .notch {
+        top: 0;
+        right: 0;
+    }
+
+    .editor__stageNote {
+        bottom: var(--covered);
+    }
+
+    /* Rotirea se face cu degetul; săgețile rămân doar când degetul mută poza */
+    .editor__turn {
+        display: none;
+    }
+
+    .editor__stage--editing .editor__turn {
+        display: flex;
+        right: 1rem;
+        bottom: calc(var(--covered) + 0.75rem);
+    }
+
+    .editor__turn span {
+        font-size: 0.9rem;
+        line-height: 1.3;
+    }
+}
+
+.editor__back {
+    position: fixed;
+    top: 0.6rem;
+    left: 0.75rem;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 1.1rem;
+    border-radius: 2rem;
+    background: var(--bg);
+    text-decoration: none;
+}
+
+.editor__drawer {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    border-top: 1px solid var(--line);
+    border-radius: 1.5rem 1.5rem 0 0;
+    background: var(--bg);
+    outline: none;
+}
+
+/* Zona de prins e pe toată lățimea, linia vizibilă e doar în mijloc */
+.editor__drawer .editor__handle {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 28px;
+    margin: 0;
+    border-radius: 0;
+    background: transparent;
+    opacity: 1;
+    cursor: grab;
+}
+
+.editor__handle::before {
+    content: "";
+    width: 3rem;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--text-soft);
+}
+
+.editor__hiddenTitle {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+.editor__drawerHeader {
+    flex: none;
+    padding: 0 var(--gutter);
+}
+
+.editor__drawer .editor__next {
+    padding: 0.75rem 0 0.6rem;
+}
+
+/* Partea de sub ecran devine spațiu gol la final, ca totul să poată fi derulat la vedere */
+.editor__drawerBody {
+    flex: 1;
+    min-height: 0;
+    padding: 0.5rem var(--gutter) calc(var(--hidden) + 1.5rem + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+}
+
+.editor__drawer .editor__step {
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+}
+
+.landingPage .editor__drawer .editor__step h2 {
+    margin: 0.25rem 0 0.75rem;
+    font-size: 1.35rem;
+}
+
+.editor__drawer .editor__drop {
+    min-height: 5.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .editor__stage {
+        transition: none;
+    }
+}
+
+/* ---------- Primul ecran: răsfoirea ramelor ---------- */
+
+.picker {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    text-align: center;
+    transition: opacity 0.3s;
+}
+
+.picker h1:focus {
+    outline: none;
+}
+
+.picker--gone {
+    transition: opacity 0.3s, visibility 0.3s;
+    opacity: 0;
+    visibility: hidden;
+}
+
+.picker__back {
+    position: absolute;
+    top: 0.6rem;
+    left: 0.75rem;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 1.1rem;
+    border-radius: 2rem;
+    background: var(--bg);
+    text-decoration: none;
+}
+
+.picker__intro {
+    padding: clamp(1.5rem, 5vh, 3rem) 1.25rem 0;
+}
+
+.landingPage .picker h1 {
+    font-size: clamp(2.3rem, 4.5vw, 3.6rem);
+}
+
+.picker__intro p {
+    margin-top: 0.5rem;
+}
+
+.picker__view {
+    position: relative;
+    min-height: 0;
+}
+
+.picker__slides {
+    display: flex;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+}
+
+.picker__slides li {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    padding: 0 1rem;
+    scroll-snap-align: center;
+    scroll-snap-stop: always;
+}
+
+.picker__model {
+    flex: 1;
+    width: min(60%, 34rem);
+    min-height: 0;
+    cursor: pointer;
+}
+
+.landingPage .picker h2 {
+    font-size: clamp(1.7rem, 3vw, 2.3rem);
+}
+
+.picker__slides p {
+    margin-top: 0.3rem;
+}
+
+.picker__arrow {
+    position: absolute;
+    top: 50%;
+    left: clamp(0.75rem, 3vw, 2.5rem);
+    display: grid;
+    place-items: center;
+    width: 3.25rem;
+    height: 3.25rem;
+    margin-top: -2.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: #2E2621;
+    color: var(--text);
+    transition: opacity 0.2s;
+}
+
+.picker__arrow--next {
+    right: clamp(0.75rem, 3vw, 2.5rem);
+    left: auto;
+}
+
+.picker__arrow:not(:disabled):hover {
+    background: var(--text);
+    color: var(--bg);
+}
+
+.picker__arrow:disabled {
+    opacity: 0.35;
+}
+
+.picker__pick {
+    padding: 1.25rem 1.25rem calc(clamp(1.25rem, 4vh, 2.5rem) + env(safe-area-inset-bottom));
+}
+
+.picker__pick .button {
+    width: min(100%, 20rem);
+}
+
+/* Pe ecran îngust, titlul stă sub butonul de întoarcere */
+@media (max-width: 600px) {
+    .picker__intro {
+        padding-top: 4.25rem;
+    }
+}
+
+/* Telefon culcat: titlul se strânge pe un rând, ca modelul să aibă loc */
+@media (max-height: 520px) {
+    .picker__intro {
+        padding-top: 0.75rem;
+    }
+
+    .landingPage .picker h1 {
+        font-size: 1.7rem;
+    }
+
+    .picker__intro p {
+        display: none;
+    }
+
+    .picker__pick {
+        padding-block: 0.6rem;
+    }
+
+    .landingPage .picker h2 {
+        font-size: 1.4rem;
+    }
+}
+
+@keyframes editor-appear {
+    from {
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .editor,
+    .editor__stage,
+    .editor__stage::after,
+    .picker {
+        transition: none;
+    }
+
+    .editor__panel {
+        animation: none;
+    }
+}
+
+/* ---------- Încărcarea ---------- */
+
+.editor__content {
+    display: contents;
+}
+
+.loader {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 1.5rem;
+    background: var(--bg);
+    transition: opacity 0.6s 0.35s, visibility 0s 0.95s;
+}
+
+.loader--ready {
+    opacity: 0;
+    visibility: hidden;
+}
+
+/* La întoarcerea pe pagină apare direct, nu treptat */
+.loader:not(.loader--ready) {
+    transition: none;
+}
+
+.loader p {
+    margin: 0;
+    color: var(--text-soft);
+}
+
+/* Rama neagră, cu suprafața care se luminează */
+.loader__frame {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 7.5rem;
+    aspect-ratio: 4 / 5;
+    border: 0.5rem solid #0B0908;
+    border-bottom-width: 1.4rem;
+    border-radius: 0.3rem;
+    outline: 1px solid var(--line);
+    background: var(--surface);
+}
+
+.loader__frame::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(#FFF0D8, #E8B070);
+    box-shadow: 0 0 5rem rgb(255 179 92 / 0.4);
+    opacity: var(--progress);
+    transition: opacity 0.5s;
+}
+
+.loader__frame span {
+    position: relative;
+    color: #8A6A48;
+    font-family: var(--font-title), serif;
+    font-size: 2rem;
+}
+
+.loader__bar {
+    width: 12rem;
+    height: 3px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--line);
+}
+
+.loader__bar::before {
+    content: "";
+    display: block;
+    height: 100%;
+    background: var(--accent-1);
+    transform: scaleX(var(--progress));
+    transform-origin: left;
+    transition: transform 0.5s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .loader,
+    .loader__frame::before,
+    .loader__bar::before {
+        transition: none;
+    }
+}
+
+/* Răspunsul la atingere, în locul evidențierii albastre a browserului */
+.picker__back:active,
+.editor__back:active,
+.picker__arrow:not(:disabled):active,
+.editor__light button:active,
+.editor__steps button:not(:disabled):active,
+.editor__turn button:active,
+.editor__reset:active,
+.editor__drop:active {
+    opacity: 0.65;
+}

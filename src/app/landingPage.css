@@ -1,0 +1,941 @@
+/*
+ * Sistemul vizual: panouri rotunjite cu --radius, așezate la --frame de margine,
+ * controale în formă de capsulă și un decupaj (.notch) în colțul imaginilor.
+ */
+.landingPage {
+    --frame: 1rem;
+    --radius: 1rem;
+    --inset: calc(var(--gutter) - var(--frame));
+    min-height: 100vh;
+    color: var(--text);
+}
+
+.landingPage h1,
+.landingPage h2,
+.landingPage h3 {
+    font-family: var(--font-title), Georgia, serif;
+    font-weight: 500;
+    line-height: 1.08;
+    margin: 0;
+    text-wrap: balance;
+}
+
+.landingPage h2 {
+    font-size: clamp(2.1rem, 4.2vw, 3.5rem);
+}
+
+.landingPage p,
+.landingPage dl,
+.landingPage dd,
+.landingPage figure {
+    margin: 0;
+}
+
+/* Meniul plutește peste pagină și rămâne la îndemână la derulare */
+.landingPage__header {
+    position: fixed;
+    top: var(--frame);
+    /* Centrat în coloana de text din hero: 45% din lățime, până la marginea imaginii */
+    left: calc((45% + var(--frame)) / 2);
+    transform: translateX(-50%);
+    white-space: nowrap;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 2rem;
+    padding: .25rem 1.5rem;
+    background: var(--bg);
+    border-radius: 2rem;
+    border: 1px solid var(--line);
+}
+
+/* După ce hero-ul începe să iasă din ecran, meniul se mută în centrul paginii */
+.landingPage__header--centered {
+    left: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .landingPage__header {
+        transition: left 0.35s ease-out;
+    }
+}
+
+.landingPage__header a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    text-decoration: none;
+}
+
+.landingPage__brand {
+    font-family: var(--font-title), Georgia, serif;
+    font-size: 1.4rem;
+}
+
+.landingPage__nav {
+    display: flex;
+    gap: 2rem;
+}
+
+.landingPage__header .landingPage__headerCta {
+    display: none;
+    padding: 0 1.1rem;
+    border-radius: 2rem;
+    background: var(--text);
+    color: var(--bg);
+    font-weight: 600;
+}
+
+.landingPage__nav a:hover,
+.landingPage__footer a:hover,
+.landingPage__textLink:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.35em;
+}
+
+.landingPage__header .landingPage__headerCta:hover,
+.landingPage__cornerCta:hover {
+    background: #FFFFFF;
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+}
+
+.landingPage__header a:active,
+.landingPage__cornerCta:active,
+.landingPage__footer a:active,
+.landingPage__textLink:active {
+    opacity: 0.75;
+}
+
+/* Accentul de chihlimbar e rezervat acțiunii de comandă */
+.button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 54px;
+    padding: 0.75rem 1.6rem;
+    border: 0;
+    border-radius: 2rem;
+    background: var(--accent-1);
+    color: #14110F;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 0.15s;
+}
+
+.button:hover {
+    background: #FFC988;
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+}
+
+.button:active {
+    background: #EE9C3E;
+    transform: translateY(1px);
+}
+
+.button:disabled {
+    background: transparent;
+    color: var(--text);
+    border: 1px dashed var(--text);
+    text-decoration: none;
+    transform: none;
+}
+
+/* Decupaj în colțul din dreapta sus al unei imagini, cu racorduri concave */
+.notch {
+    position: absolute;
+    top: -1px;
+    right: -1px;
+    padding: 0 0 .6rem .6rem;
+    background: var(--bg);
+    border-bottom-left-radius: 1.75rem;
+}
+
+.notch::before,
+.notch::after {
+    content: "";
+    position: absolute;
+    width: var(--radius);
+    height: var(--radius);
+    background: radial-gradient(circle at 0 100%, transparent calc(var(--radius) - .5px), var(--bg) var(--radius));
+}
+
+.notch::before {
+    top: 0;
+    right: calc(100% - 1px);
+}
+
+.notch::after {
+    top: calc(100% - 1px);
+    right: 0;
+}
+
+.notch--label {
+    padding: .1rem .25rem .6rem 1.1rem;
+    border-bottom-left-radius: 1.25rem;
+    color: var(--text);
+    font-family: var(--font-title), Georgia, serif;
+    font-size: 1.5rem;
+    line-height: 1.3;
+}
+
+/* Hero */
+.landingPage__hero {
+    --thumb: 11.7cqw;
+    --products-bottom: 15vh;
+    position: relative;
+    container-type: inline-size;
+    display: grid;
+    grid-template-columns: 45fr 55fr;
+    grid-template-rows: minmax(0, 1fr);
+    height: 100svh;
+    min-height: 640px;
+    max-height: 1100px;
+}
+
+/* Textul e centrat vertical în spațiul dintre meniu și rândul de produse */
+.landingPage__content {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 5.5rem 1.5rem calc(var(--products-bottom) + var(--thumb) + 2.5rem) var(--gutter);
+}
+
+/* 7em ține titlul pe trei rânduri la orice lățime */
+.landingPage .landingPage__title {
+    max-width: 7em;
+    font-size: clamp(2.8rem, 6vw, 5.6rem);
+    line-height: 0.98;
+    letter-spacing: -0.015em;
+    position: relative;
+}
+
+.landingPage .landingPage__subtitle {
+    max-width: 25em;
+    margin-top: 1.5rem;
+    color: var(--text-soft);
+    font-size: clamp(1.05rem, 1.4vw, 1.3rem);
+    line-height: 1.5;
+    text-wrap: balance;
+}
+
+.landingPage__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.75rem;
+}
+
+.landingPage__textLink {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    text-underline-offset: 0.35em;
+}
+
+.landingPage__image {
+    position: relative;
+    margin: var(--frame);
+}
+
+.landingPage__image picture {
+    display: contents;
+}
+
+.landingPage__image img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 62%;
+    border-radius: var(--radius);
+}
+
+/*
+ * Celelalte produse intră în imaginea mare din stânga, cu același decupaj ca .notch.
+ * Marginea imaginii mari cade exact pe marginea din stânga a celui de-al treilea produs:
+ * --edge e distanța din interiorul blocului până acolo (spațiul interior + două produse + două goluri).
+ */
+.landingPage__otherImages {
+    --gap: .25rem;
+    --pad: .75rem;
+    --edge: calc(var(--pad) + 2 * (var(--thumb) + var(--gap)));
+    position: absolute;
+    bottom: var(--products-bottom);
+    left: calc(45cqw + var(--frame) - var(--edge));
+    display: flex;
+    gap: var(--gap);
+    padding: var(--pad);
+    background: var(--bg);
+    border-radius: 1.75rem;
+}
+
+.landingPage__otherImages img {
+    width: var(--thumb);
+    height: var(--thumb);
+    object-fit: cover;
+    object-position: 50% 92%;
+    border-radius: var(--radius);
+}
+
+.landingPage__otherImages::before,
+.landingPage__otherImages::after {
+    content: "";
+    position: absolute;
+    left: calc(var(--edge) - 1px);
+    width: calc(var(--radius) + 1px);
+    height: var(--radius);
+}
+
+.landingPage__otherImages::before {
+    bottom: calc(100% - 1px);
+    background: radial-gradient(circle at 100% 0, transparent calc(var(--radius) - .5px), var(--bg) var(--radius));
+}
+
+.landingPage__otherImages::after {
+    top: calc(100% - 1px);
+    background: radial-gradient(circle at 100% 100%, transparent calc(var(--radius) - .5px), var(--bg) var(--radius));
+}
+
+.landingPage__cornerCta {
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 0 1.6rem;
+    border-radius: 2rem;
+    background: var(--text);
+    color: var(--bg);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+/*
+ * Sub hero pagina devine deschisă. Culorile sunt redefinite aici, așa că decupajele,
+ * textele și liniile din interior se adaptează singure.
+ */
+.landingPage__paper {
+    --bg: #F3E9DC;
+    --surface: #E3D5C3;
+    --text: #1F1A17;
+    --text-soft: #5A4C41;
+    --line: #CDBBA5;
+    padding-bottom: var(--frame);
+    background: var(--bg);
+    color: var(--text);
+}
+
+/* Modele: trei înălțimi diferite, aliniate jos; textul stă în golul de deasupra celor scunde */
+.landingPage__models {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto auto;
+    gap: 2rem var(--frame);
+    padding: clamp(5rem, 8vw, 7rem) var(--gutter);
+}
+
+.landingPage__modelsIntro {
+    grid-area: 1 / 2 / 2 / 4;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1.5rem 2rem;
+    /* Nu împinge pozele în jos: textul coboară în golul de deasupra cărții */
+    height: 4rem;
+}
+
+.landingPage__modelsIntro p {
+    max-width: 24rem;
+    color: var(--text-soft);
+}
+
+.landingPage__outlineCta {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    min-height: 48px;
+    padding: 0 1.5rem;
+    border: 1px solid var(--text);
+    border-radius: 2rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 0.15s, color 0.15s;
+}
+
+.landingPage__outlineCta:hover {
+    background: var(--text);
+    color: var(--bg);
+}
+
+.landingPage__outlineCta:active {
+    opacity: 0.8;
+}
+
+.landingPage__model {
+    grid-row: 2;
+    align-self: end;
+}
+
+.landingPage__modelImage {
+    position: relative;
+}
+
+.landingPage__modelImage img {
+    display: block;
+    width: 100%;
+    height: auto;
+    object-fit: cover;
+    object-position: 50% 100%;
+    border-radius: var(--radius);
+}
+
+.landingPage__model--tall img {
+    aspect-ratio: 2 / 3;
+}
+
+.landingPage__model--medium img {
+    aspect-ratio: 5 / 6;
+}
+
+.landingPage__model--short img {
+    aspect-ratio: 1;
+}
+
+.landingPage .landingPage__model h3 {
+    font-weight: 400;
+}
+
+/* Două rânduri rezervate, ca pozele să rămână aliniate jos */
+.landingPage__model figcaption {
+    min-height: 3.2em;
+    margin-top: 0.9rem;
+    color: var(--text-soft);
+}
+
+.landingPage__model figcaption a {
+    display: inline-block;
+    padding: 0.35rem 0;
+    color: var(--text);
+    font-weight: 600;
+    text-underline-offset: 0.3em;
+}
+
+/* Banda se mișcă doar odată cu derularea paginii, nu singură */
+.landingPage__band {
+    overflow: hidden;
+    padding: 1.1rem 0;
+    background: #14110F;
+    color: #C9BBAA;
+    font-family: var(--font-title), Georgia, serif;
+    font-size: clamp(1.5rem, 2.6vw, 2.2rem);
+    line-height: 1.3;
+    white-space: nowrap;
+}
+
+.landingPage__band p {
+    width: max-content;
+}
+
+.landingPage__band b {
+    color: #F3E9DC;
+    font-weight: 500;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+        .landingPage__band p {
+            animation-name: banda;
+            animation-duration: auto;
+            animation-timing-function: linear;
+            animation-fill-mode: both;
+            animation-timeline: view();
+        }
+    }
+}
+
+@keyframes banda {
+    to {
+        transform: translateX(-25%);
+    }
+}
+
+/* Stins / aprins: --lit e latura pozei mari, limitată ca secțiunea să încapă într-un ecran */
+.landingPage__states {
+    --lit: clamp(22rem, 100svh - 17rem, 52vw);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--lit);
+    gap: 2rem clamp(1.5rem, 4vw, 4rem);
+    padding: clamp(5rem, 8vw, 7rem) var(--gutter);
+}
+
+.landingPage__states h2 {
+    max-width: 9em;
+}
+
+.landingPage__state--off {
+    grid-column: 1;
+    align-self: end;
+    width: min(100%, var(--lit) * 0.6);
+}
+
+.landingPage__state--on {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+}
+
+.landingPage__frame {
+    position: relative;
+    aspect-ratio: 1;
+}
+
+.landingPage__placeholder {
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text-soft);
+    text-align: center;
+}
+
+.landingPage__crop {
+    position: relative;
+    height: 100%;
+    overflow: hidden;
+    border-radius: var(--radius);
+}
+
+/* Decupaj pe chipuri: imaginea e de 2,4x mai lată decât cadrul */
+.landingPage__crop img {
+    position: absolute;
+    width: 240%;
+    max-width: none;
+    height: auto;
+    left: -69%;
+    top: -121%;
+}
+
+.landingPage__state figcaption {
+    max-width: 28rem;
+    margin-top: 1.1rem;
+    color: var(--text-soft);
+}
+
+/* Ce poză alegi: panou închis pe pagina deschisă */
+.landingPage__photo {
+    --surface: #1F1A17;
+    --text: #F3E9DC;
+    --text-soft: #C9BBAA;
+    --line: #3A302A;
+    color: var(--text);
+    display: grid;
+    grid-template-columns: 5fr 7fr;
+    gap: 3rem clamp(1.5rem, 4vw, 4rem);
+    margin: 0 var(--frame);
+    padding: clamp(3.5rem, 8vw, 7rem) var(--inset);
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+
+.landingPage__photoIntro p {
+    max-width: 26rem;
+    margin-top: 1.5rem;
+    color: var(--text-soft);
+}
+
+.landingPage__tips>div {
+    padding: 1.75rem 0;
+    border-top: 1px solid var(--line);
+}
+
+.landingPage__tips>div:first-child {
+    padding-top: 0;
+    border-top: 0;
+}
+
+.landingPage__tips dt {
+    font-family: var(--font-title), Georgia, serif;
+    font-size: 1.6rem;
+    line-height: 1.2;
+}
+
+.landingPage__tips dd {
+    max-width: 34rem;
+    margin-top: 0.4rem;
+    color: var(--text-soft);
+}
+
+/* Cum comanzi */
+.landingPage__order {
+    display: grid;
+    grid-template-columns: 7fr 5fr;
+    align-items: start;
+    gap: 3.5rem clamp(2rem, 7vw, 7rem);
+    padding: clamp(5rem, 10vw, 9rem) var(--gutter);
+}
+
+.landingPage__steps {
+    margin: 2.5rem 0 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: pas;
+}
+
+.landingPage__steps li {
+    display: grid;
+    grid-template-columns: 4rem minmax(0, 1fr);
+    align-items: baseline;
+    padding: 1.25rem 0;
+    border-top: 1px solid var(--line);
+    counter-increment: pas;
+}
+
+.landingPage__steps li::before {
+    content: counter(pas);
+    grid-row: span 2;
+    font-family: var(--font-title), Georgia, serif;
+    font-size: 2.75rem;
+    line-height: 1;
+}
+
+.landingPage__steps h3 {
+    font-size: 1.6rem;
+}
+
+.landingPage__steps p {
+    grid-column: 2;
+    max-width: 32rem;
+    margin-top: 0.35rem;
+    color: var(--text-soft);
+}
+
+.landingPage__details {
+    padding: 1.75rem clamp(1.25rem, 2.5vw, 2rem) 1rem;
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+
+.landingPage__details h3 {
+    font-size: 1.6rem;
+    padding-bottom: 1rem;
+}
+
+.landingPage__details dl>div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.9rem 0;
+    border-top: 1px solid var(--line);
+}
+
+.landingPage__details dt {
+    color: var(--text-soft);
+}
+
+.landingPage__details dd {
+    text-align: right;
+}
+
+/* Comanda: singura secțiune colorată, momentul deciziei */
+.landingPage__final {
+    --text: #F3E9DC;
+    color: var(--text);
+    display: grid;
+    grid-template-columns: 7fr 5fr;
+    align-items: end;
+    gap: 2.5rem clamp(2rem, 7vw, 7rem);
+    margin: 0 var(--frame);
+    padding: clamp(3.5rem, 9vw, 8rem) var(--inset);
+    border-radius: var(--radius);
+    background: var(--accent-2);
+}
+
+.landingPage .landingPage__final h2 {
+    font-size: clamp(2.5rem, 5.6vw, 5rem);
+    line-height: 1;
+}
+
+.landingPage__final p {
+    font-size: 1.15rem;
+}
+
+.landingPage__final .button {
+    margin-top: 1.25rem;
+}
+
+.landingPage .landingPage__note {
+    margin-top: 0.75rem;
+    font-size: 1rem;
+}
+
+.landingPage__footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 2rem;
+    padding: 1.75rem var(--gutter);
+    color: var(--text-soft);
+}
+
+.landingPage__footer a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+}
+
+/* Modelul hexagonal din hero: doar pe PC, unde textul are coloana lui */
+@media (min-width: 961px) {
+    .landingPage__content {
+        --base: var(--bg);
+        --line-color: var(--hero-line);
+
+        background:
+            radial-gradient(circle farthest-side at 0% 50%, var(--base) 23.5%, transparent 0) 21px 30px,
+            radial-gradient(circle farthest-side at 0% 50%, var(--line-color) 24%, transparent 0) 19px 30px,
+            linear-gradient(var(--base) 14%, transparent 0, transparent 85%, var(--base) 0) 0 0,
+            linear-gradient(150deg,
+                var(--base) 24%,
+                var(--line-color) 0,
+                var(--line-color) 26%,
+                transparent 0,
+                transparent 74%,
+                var(--line-color) 0,
+                var(--line-color) 76%,
+                var(--base) 0) 0 0,
+            linear-gradient(30deg,
+                var(--base) 24%,
+                var(--line-color) 0,
+                var(--line-color) 26%,
+                transparent 0,
+                transparent 74%,
+                var(--line-color) 0,
+                var(--line-color) 76%,
+                var(--base) 0) 0 0,
+            linear-gradient(90deg, var(--line-color) 2%, var(--base) 0, var(--base) 98%, var(--line-color) 0) 0 0 var(--base);
+        background-size: 40px 60px;
+        /* Modelul ajunge până la marginea imaginii, fără să mute textul */
+        margin-right: calc(-1 * var(--frame));
+        padding-right: calc(1.5rem + var(--frame));
+    }
+
+    /* Transparent peste model, plin doar unde produsele intră în imagine */
+    .landingPage__otherImages {
+        background: linear-gradient(90deg, transparent var(--edge), var(--bg) 0);
+    }
+}
+
+@media (max-width: 1100px) {
+
+    .landingPage__header,
+    .landingPage__nav {
+        gap: 0.9rem;
+    }
+
+    .landingPage__header {
+        padding-inline: 1rem;
+    }
+}
+
+/* Tabletă: meniul ocupă un rând întreg, iar sub el textul stă lângă poză, ca pe desktop */
+@media (max-width: 960px) {
+    .landingPage {
+        --frame: 0.75rem;
+        --inset: 1.25rem;
+        --header-space: 5rem;
+    }
+
+    .landingPage__header,
+    .landingPage__header--centered {
+        left: var(--frame);
+        right: var(--frame);
+        transform: none;
+        justify-content: space-between;
+        padding: .25rem .25rem .25rem 1.5rem;
+    }
+
+    .landingPage__header .landingPage__headerCta {
+        display: inline-flex;
+    }
+
+    .landingPage__photo,
+    .landingPage__order,
+    .landingPage__final {
+        column-gap: 2rem;
+    }
+
+    /* Coloanele sunt prea înguste ca textul să mai încapă deasupra pozelor */
+    .landingPage__modelsIntro {
+        flex-direction: column;
+        height: auto;
+    }
+
+    .landingPage__model figcaption {
+        min-height: 4.8em;
+    }
+
+    .landingPage__states {
+        --lit: 50vw;
+    }
+
+    /* Titlul panoului să nu ajungă sub meniu când vii din link */
+    .landingPage__photo {
+        scroll-margin-top: 2.5rem;
+    }
+
+    /* Raportul ține poza aproape de 1:2, cât are hero_mobil.png */
+    .landingPage__hero {
+        min-height: 560px;
+        max-height: 118vw;
+    }
+
+    .landingPage__content {
+        padding-top: var(--header-space);
+        padding-right: 0.75rem;
+    }
+
+    .landingPage .landingPage__title {
+        font-size: min(7cqw, 9.5vh);
+    }
+
+    .landingPage__image {
+        margin-top: var(--header-space);
+    }
+
+    .landingPage__image img {
+        object-position: 50% 100%;
+    }
+
+    /* Meniul are deja butonul de comandă */
+    .landingPage__image .notch {
+        display: none;
+    }
+}
+
+@media (max-width: 700px) {
+
+    .landingPage__photo,
+    .landingPage__order,
+    .landingPage__final {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 600px) {
+    .landingPage__nav {
+        display: none;
+    }
+}
+
+/* Telefon: poza pe tot ecranul, cu textul pe peretele liber de deasupra tabloului */
+@media (max-width: 520px) {
+
+    .landingPage__models,
+    .landingPage__states {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: none;
+    }
+
+    .landingPage__modelsIntro,
+    .landingPage__model {
+        grid-area: auto;
+    }
+
+    .landingPage__model img {
+        aspect-ratio: 1;
+    }
+
+    .landingPage__model figcaption {
+        min-height: 0;
+    }
+
+    .landingPage__state--off {
+        width: 100%;
+    }
+
+    .landingPage__state--on {
+        grid-column: 1;
+        grid-row: auto;
+    }
+
+    .landingPage__hero {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: none;
+        height: auto;
+        min-height: 0;
+        max-height: none;
+    }
+
+    .landingPage__content,
+    .landingPage__image {
+        grid-area: 1 / 1;
+    }
+
+    .landingPage__content {
+        z-index: 1;
+        align-self: start;
+        padding: 4.9rem var(--gutter) 0;
+    }
+
+    .landingPage .landingPage__title {
+        font-size: 11.8vw;
+    }
+
+    .landingPage .landingPage__subtitle {
+        max-width: 19rem;
+        margin-top: 0.8rem;
+        color: var(--text);
+        font-size: 1rem;
+        line-height: 1.4;
+    }
+
+    /* Lasă loc produselor în primul ecran, fără ca tabloul să ajungă sub text */
+    .landingPage__image {
+        height: clamp(182vw, 100svh - 5.5rem, 200vw);
+        margin: 0;
+    }
+
+    .landingPage__image img {
+        border-radius: 0 0 var(--radius) var(--radius);
+    }
+
+    /* Umbră sub text, ca să rămână lizibil și când florile ajung în spatele lui */
+    .landingPage__image::after {
+        content: "";
+        position: absolute;
+        inset: 0 0 50%;
+        background: linear-gradient(rgb(20 17 15 / 0.7), rgb(20 17 15 / 0.6) 78%, transparent);
+    }
+
+    /* Produsele intră în imagine de jos, sub tablou */
+    .landingPage__otherImages {
+        --thumb: 22cqw;
+        --bite: 2rem;
+        position: relative;
+        left: auto;
+        bottom: auto;
+        justify-self: center;
+        margin-top: calc(-1 * var(--bite));
+    }
+
+    .landingPage__otherImages::before,
+    .landingPage__otherImages::after {
+        top: calc(var(--bite) - var(--radius));
+        bottom: auto;
+        width: var(--radius);
+        height: calc(var(--radius) + 1px);
+    }
+
+    .landingPage__otherImages::before {
+        left: auto;
+        right: calc(100% - 1px);
+        background: radial-gradient(circle at 0 0, transparent calc(var(--radius) - .5px), var(--bg) var(--radius));
+    }
+
+    .landingPage__otherImages::after {
+        left: calc(100% - 1px);
+        background: radial-gradient(circle at 100% 0, transparent calc(var(--radius) - .5px), var(--bg) var(--radius));
+    }
+}
