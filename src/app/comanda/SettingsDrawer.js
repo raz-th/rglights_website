@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef, useSyncExternalStore } from 'react'
+import { Root as DialogRoot } from '@radix-ui/react-dialog'
 import { Drawer } from 'vaul'
 
 /* Înălțimile la care se oprește: doar pașii, setările pasului, tot ecranul */
@@ -56,23 +57,29 @@ export default function SettingsDrawer({ open, snap, onSnapChange, lift, title, 
       setActiveSnapPoint={onSnapChange}
       snapToSequentialPoint
     >
-      <Drawer.Content
-        className="editor__drawer"
-        aria-describedby={undefined}
-        style={{ bottom: lift, '--hidden': snap === FULL ? '8dvh' : `calc(100dvh - ${snap})` }}
-        onOpenAutoFocus={(event) => event.preventDefault()}
-      >
-        <Drawer.Handle
-          className="editor__handle"
-          onPointerDownCapture={(event) => {
-            pressedAt.current = event.clientY
-          }}
-          onClick={handleClick}
-        />
-        <Drawer.Title className="editor__hiddenTitle">{title}</Drawer.Title>
-        <div className="editor__drawerHeader">{header}</div>
-        <div className="editor__drawerBody">{children}</div>
-      </Drawer.Content>
+      {/*
+        * Vaul 1.1 nu dă `modal` mai departe la Radix: fără acest DialogRoot, sertarul ar bloca
+        * atingerile pe tot restul paginii și l-ar ascunde de cititoarele de ecran.
+        */}
+      <DialogRoot open={open} modal={false}>
+        <Drawer.Content
+          className="editor__drawer"
+          aria-describedby={undefined}
+          style={{ bottom: lift, '--hidden': snap === FULL ? '8dvh' : `calc(100dvh - ${snap})` }}
+          onOpenAutoFocus={(event) => event.preventDefault()}
+        >
+          <Drawer.Handle
+            className="editor__handle"
+            onPointerDownCapture={(event) => {
+              pressedAt.current = event.clientY
+            }}
+            onClick={handleClick}
+          />
+          <Drawer.Title className="editor__hiddenTitle">{title}</Drawer.Title>
+          <div className="editor__drawerHeader">{header}</div>
+          <div className="editor__drawerBody">{children}</div>
+        </Drawer.Content>
+      </DialogRoot>
     </Drawer.Root>
   )
 }
