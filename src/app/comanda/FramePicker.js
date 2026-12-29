@@ -91,12 +91,13 @@ export default function FramePicker({ scroller, frameId, gone, hasPhoto, onBrows
 
       <div className="picker__view">
         <ul className="picker__slides" ref={scroller} onScroll={handleScroll}>
-          {frames.map(({ id, name, text }) => (
+          {frames.map(({ id, name, text, price, size }) => (
             <li key={id}>
               {/* Atingerea modelului îl alege; de la tastatură, același lucru îl face butonul de jos */}
               <div className="picker__model" onClick={() => onPick(id)} />
               <h2>{name}</h2>
               <p>{text}</p>
+              <p className="picker__facts"><strong>{price}</strong> <span>{size}</span></p>
             </li>
           ))}
         </ul>

@@ -622,6 +622,37 @@
     padding-bottom: 1rem;
 }
 
+/* Fiecare ramă cu prețul ei în dreapta și dimensiunea dedesubt */
+.landingPage__prices {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.landingPage__prices li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.1rem 1rem;
+    padding: 0.8rem 0;
+    border-top: 1px solid var(--line);
+}
+
+.landingPage__price {
+    font-weight: 600;
+    text-align: right;
+}
+
+.landingPage__size {
+    grid-column: 1 / -1;
+    color: var(--text-soft);
+}
+
+.landingPage .landingPage__details h4 {
+    margin: 1.25rem 0 0.75rem;
+    font: inherit;
+    font-weight: 600;
+}
+
 .landingPage__details dl>div {
     display: flex;
     justify-content: space-between;

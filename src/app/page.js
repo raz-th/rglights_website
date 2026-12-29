@@ -3,6 +3,7 @@ import Image, { getImageProps } from 'next/image'
 import Link from 'next/link'
 import Header from './Header'
 import { site, details } from './config'
+import { frames } from './comanda/frames'
 
 const heroAlt = 'Tablou luminos aprins, cu ramă neagră, pe o masă de lemn: portretul unui cuplu, în tonuri calde'
 
@@ -205,6 +206,16 @@ export default function Home() {
             </div>
             <div className="landingPage__details">
               <h3>Pe scurt</h3>
+              <ul className="landingPage__prices">
+                {frames.map(({ id, name, size, price }) => (
+                  <li key={id}>
+                    <strong>{name}</strong>
+                    <span className="landingPage__price">{price}</span>
+                    <span className="landingPage__size">{size}</span>
+                  </li>
+                ))}
+              </ul>
+              <h4>La toate ramele</h4>
               <dl>
                 {details.map(({ label, value }) => (
                   <div key={label}>

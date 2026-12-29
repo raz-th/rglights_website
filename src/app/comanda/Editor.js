@@ -8,8 +8,8 @@ import Loader from './Loader'
 import Preview from './Preview'
 import { findFrame } from './frames'
 import SettingsDrawer, { PEEK, HALF, useKeyboardLift } from './SettingsDrawer'
-import { MAX_ZOOM, adjustCrop, coverSize, loadPhoto } from './photo'
-import { site, details } from '../config'
+import { MAX_ZOOM, coverSize, loadPhoto } from './photo'
+import { site, details, powerOptions } from '../config'
 
 const CENTERED = { zoom: 1, x: 0, y: 0 }
 // Sub atâția pixeli pe latura scurtă, chipurile pot ieși neclare
@@ -74,6 +74,7 @@ export default function Editor() {
   const [loading, setLoading] = useState(false)
   const [crop, setCrop] = useState(CENTERED)
   const [values, setValues] = useState({})
+  const [power, setPower] = useState('')
   const [lit, setLit] = useState(true)
   const [progress, setProgress] = useState(0)
   const [ready, setReady] = useState(false)
@@ -224,6 +225,8 @@ export default function Editor() {
           frame={frame}
           photo={photo}
           texts={texts}
+          power={power}
+          onPowerChange={setPower}
           snapshotRef={snapshotRef}
         />
       )}
@@ -255,7 +258,7 @@ export default function Editor() {
           onLitChange={setLit}
           facing={picked ? step : null}
           editing={editing}
-          onPhotoGesture={(gesture) => setCrop((current) => adjustCrop(photo.canvas, frame.aspect, current, gesture))}
+          onCropChange={setCrop}
           coveredTop={compact ? 64 : 0}
           coveredBottom={compact ? drawerHeight + lift : 0}
           snapshotRef={snapshotRef}
@@ -360,17 +363,29 @@ function CropControls({ photo, aspect, crop, onChange }) {
   )
 }
 
-function OrderStep({ heading, frame, photo, texts, snapshotRef }) {
+function OrderStep({ heading, frame, photo, texts, power, onPowerChange, snapshotRef }) {
+  const [powerError, setPowerError] = useState(false)
+  const powerField = useRef(null)
   const [saveError, setSaveError] = useState(false)
   const rows = [
     { label: 'Rama', value: frame.name },
+    { label: 'Dimensiuni', value: frame.size },
     ...frame.fields.map(({ id, label }) => ({ label, value: texts[id].trim() || 'fără text' })),
   ]
   const message = [
     'Bună! Vreau să comand un tablou luminos.',
     ...rows.map(({ label, value }) => `${label}: ${value}`),
+    `Alimentare: ${power}`,
+    `Preț: ${frame.price}`,
     'Trimit aici previzualizarea și poza originală.',
   ].join('\n')
+
+  function checkPower(event) {
+    if (power) return
+    event.preventDefault()
+    setPowerError(true)
+    powerField.current.querySelector('input').focus()
+  }
 
   async function savePreview() {
     const blob = await snapshotRef.current?.()
@@ -394,7 +409,30 @@ function OrderStep({ heading, frame, photo, texts, snapshotRef }) {
             <dd>{value}</dd>
           </div>
         ))}
+        <div className="editor__price">
+          <dt>Preț</dt>
+          <dd>{frame.price}</dd>
+        </div>
       </dl>
+      <fieldset className="editor__power" ref={powerField} aria-describedby={powerError ? 'alimentare-lipsa' : undefined}>
+        <legend>Cum vrei să fie alimentat?</legend>
+        {powerOptions.map((option) => (
+          <label key={option}>
+            <input
+              type="radio"
+              name="alimentare"
+              value={option}
+              checked={power === option}
+              onChange={() => {
+                onPowerChange(option)
+                setPowerError(false)
+              }}
+            />
+            {option}
+          </label>
+        ))}
+        {powerError && <p className="editor__error" id="alimentare-lipsa" role="alert">Alege întâi alimentarea.</p>}
+      </fieldset>
       <p>Salvează previzualizarea, apoi trimite-o pe WhatsApp împreună cu poza originală. Așa știm exact cum o vrei încadrată.</p>
       <div className="editor__send">
         <button className="landingPage__outlineCta" type="button" onClick={savePreview}>Salvează previzualizarea</button>
@@ -404,6 +442,7 @@ function OrderStep({ heading, frame, photo, texts, snapshotRef }) {
             href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent(message)}`}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={checkPower}
           >
             Trimite comanda pe WhatsApp
           </a>
@@ -418,9 +457,9 @@ function OrderStep({ heading, frame, photo, texts, snapshotRef }) {
         )}
       </div>
       {saveError && <p className="editor__error" role="alert">Previzualizarea nu e disponibilă. Trimite-ne doar poza și alegem împreună încadrarea.</p>}
-      <h3 className="editor__detailsTitle">Pe scurt</h3>
+      <h3 className="editor__detailsTitle">Bine de știut</h3>
       <dl className="editor__summary">
-        {details.map(({ label, value }) => (
+        {details.filter(({ atOrder }) => !atOrder).map(({ label, value }) => (
           <div key={label}>
             <dt>{label}</dt>
             <dd>{value}</dd>

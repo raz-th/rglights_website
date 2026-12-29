@@ -2,6 +2,7 @@
 
 const LONG_SIDE = 900
 export const DRAFT_SIDE = 420
+const WHOLE_SIDE = 1280
 export const MAX_ZOOM = 3
 const MAX_SOURCE = 2400
 
@@ -93,7 +94,7 @@ const warmTable = (() => {
   return table
 })()
 
-function luminance(data) {
+function luminance(data, wanted) {
   const count = data.length / 4
   const gray = new Float32Array(count)
   const histogram = new Uint32Array(256)
@@ -108,20 +109,20 @@ function luminance(data) {
   let high = 255
   for (let sum = histogram[0]; sum < cut && low < 254; sum += histogram[++low]);
   for (let sum = histogram[255]; sum < cut && high > low + 1; sum += histogram[--high]);
-  const range = Math.max(40, high - low)
-  for (let i = 0; i < count; i++) gray[i] = Math.min(255, Math.max(0, ((gray[i] - low) / range) * 255))
-  return gray
+  const levels = wanted ?? { low, range: Math.max(40, high - low) }
+  for (let i = 0; i < count; i++) gray[i] = Math.min(255, Math.max(0, ((gray[i] - levels.low) / levels.range) * 255))
+  return { gray, levels }
 }
 
-export function renderPhoto(photo, aspect, crop, side) {
-  const lit = drawCropped(photo, aspect, crop, side)
+/* Din canvasul cu poza face cele două înfățișări. `grain` e distanța, în pixeli, la care se citește relieful. */
+function develop(lit, grain, wanted) {
   const { width, height } = lit
   const context = lit.getContext('2d')
   const litPixels = context.getImageData(0, 0, width, height)
   const unlit = makeCanvas(width, height)
   const unlitContext = unlit.getContext('2d')
   const unlitPixels = unlitContext.createImageData(width, height)
-  const gray = luminance(litPixels.data)
+  const { gray, levels } = luminance(litPixels.data, wanted)
 
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -132,7 +133,7 @@ export function renderPhoto(photo, aspect, crop, side) {
       litPixels.data[p + 1] = warmTable[tone + 1]
       litPixels.data[p + 2] = warmTable[tone + 2]
       // Stins: relief alb, luminat dintr-o parte, cu o urmă din tonurile pozei
-      const next = Math.min(height - 1, y + 2) * width + Math.min(width - 1, x + 2)
+      const next = Math.min(height - 1, y + grain) * width + Math.min(width - 1, x + grain)
       const relief = Math.max(-38, Math.min(20, (gray[i] - gray[next]) * 0.45))
       const white = 222 + relief + (gray[i] - 128) * 0.07
       unlitPixels.data[p] = white
@@ -143,7 +144,37 @@ export function renderPhoto(photo, aspect, crop, side) {
   }
   context.putImageData(litPixels, 0, 0)
   unlitContext.putImageData(unlitPixels, 0, 0)
-  return { lit, unlit }
+  return { lit, unlit, levels }
+}
+
+/* Poza încadrată, la calitatea finală. `levels` spune cum i-a fost întins contrastul. */
+export function renderPhoto(photo, aspect, crop, side) {
+  return develop(drawCropped(photo, aspect, crop, side), 2)
+}
+
+/*
+ * Poza întreagă, pentru cât timp e mutată: se prelucrează o dată, apoi placa video doar o deplasează.
+ * Primește contrastul variantei încadrate, ca trecerea de la una la alta să nu se vadă.
+ */
+export function renderWhole(photo, levels) {
+  const scale = Math.min(1, WHOLE_SIDE / Math.max(photo.width, photo.height))
+  const canvas = makeCanvas(Math.max(1, Math.round(photo.width * scale)), Math.max(1, Math.round(photo.height * scale)))
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  context.fillStyle = '#fff'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  context.drawImage(photo, 0, 0, canvas.width, canvas.height)
+  return develop(canvas, 2, levels)
+}
+
+/* Ce parte din poza întreagă se vede în ramă, în coordonate de textură (v crește în sus) */
+export function cropView(photo, aspect, crop) {
+  const cover = coverSize(photo, aspect, crop.zoom)
+  const left = ((1 - cover.x) * (1 + crop.x)) / 2
+  const top = ((1 - cover.y) * (1 + crop.y)) / 2
+  return {
+    repeat: [1 / cover.x, 1 / cover.y],
+    offset: [-left / cover.x, 1 - (1 - top) / cover.y],
+  }
 }
 
 /* Cât timp nu există o poză, rama arată unde va sta */

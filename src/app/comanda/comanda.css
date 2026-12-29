@@ -49,9 +49,10 @@
     opacity: 1;
 }
 
-.editor__canvas,
+/* Două canvasuri suprapuse: încăperea, ca imagine, și deasupra tabloul */
 .editor__canvas canvas {
-    display: block;
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
 }
@@ -376,6 +377,67 @@
     overflow-wrap: anywhere;
 }
 
+.editor__summary .editor__price :is(dt, dd) {
+    color: var(--text);
+    font-size: 1.15rem;
+    font-weight: 600;
+}
+
+.landingPage .editor__power {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+    margin: 0 0 1.5rem;
+    padding: 0;
+    border: 0;
+}
+
+.editor__power legend {
+    margin-bottom: 0.6rem;
+    padding: 0;
+    font-weight: 600;
+}
+
+.editor__power label {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 50px;
+    padding: 0 1rem;
+    border: 1px solid #85786B;
+    border-radius: 0.6rem;
+    cursor: pointer;
+}
+
+.editor__power label:hover {
+    background: var(--surface);
+}
+
+.editor__power label:has(:checked) {
+    border-color: var(--text);
+    background: var(--surface);
+    font-weight: 600;
+}
+
+.editor__power label:has(:focus-visible) {
+    outline: 3px solid var(--text);
+    outline-offset: 3px;
+}
+
+.editor__power input {
+    flex: none;
+    width: 1.15rem;
+    height: 1.15rem;
+    margin: 0;
+    outline: none;
+    accent-color: var(--accent-1);
+}
+
+.editor__power p {
+    grid-column: 1 / -1;
+    margin: 0;
+}
+
 .landingPage .editor__detailsTitle {
     margin: 2rem 0 0.75rem;
     font-size: 1.3rem;
@@ -689,6 +751,17 @@
 
 .picker__slides p {
     margin-top: 0.3rem;
+}
+
+.picker__facts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 1rem;
+}
+
+.picker__facts strong {
+    font-weight: 600;
 }
 
 .picker__arrow {

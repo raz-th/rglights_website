@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { DRAFT_SIDE, renderPhoto, renderPlaceholder } from './photo'
+import { DRAFT_SIDE, adjustCrop, cropView, renderPhoto, renderPlaceholder, renderWhole } from './photo'
 import { frames, shade } from './frames'
 
 // Pe net foarte lent, tabloul apare după atâta timp și fără încăpere; ea vine când e gata
@@ -15,12 +15,56 @@ const SCENE_SHARE = 0.4
  * `covered` spune câți pixeli sunt acoperiți sus și jos, iar `editing` dacă degetele mută poza.
  */
 export default function Preview({
-  browsing, scroller, frame, photo, crop, texts, lit, onLitChange, facing, editing, onPhotoGesture, coveredTop, coveredBottom, snapshotRef, onProgress, onReady,
+  browsing, scroller, frame, photo, crop, texts, lit, onLitChange, facing, editing, onCropChange, coveredTop, coveredBottom, snapshotRef, onProgress, onReady,
 }) {
   const holder = useRef(null)
   const [scene, setScene] = useState(null)
   const [failed, setFailed] = useState(false)
-  const handleGesture = useEffectEvent(onPhotoGesture)
+  // Ce poză și ce încadrare are deja fiecare ramă, ca să nu fie prelucrate degeaba a doua oară
+  const drawn = useRef(new Map())
+
+  /*
+   * Mutarea pozei merge direct în scenă, fără React: `live` e încadrarea de sub deget,
+   * iar editorul o află când degetul se oprește.
+   */
+  const live = useRef(crop)
+  const commit = useRef(0)
+  const handleGesture = useEffectEvent((gesture) => {
+    live.current = adjustCrop(photo.canvas, frame.aspect, live.current, gesture)
+    drawn.current.delete(frame.id)
+    const shown = scene?.movePhoto(cropView(photo.canvas, frame.aspect, live.current))
+    clearTimeout(commit.current)
+    const send = () => {
+      commit.current = 0
+      onCropChange(live.current)
+    }
+    // fără poza întreagă pregătită, mișcarea trece prin editor, ca la cursoare
+    if (shown) commit.current = setTimeout(send, 120)
+    else send()
+  })
+  useEffect(() => {
+    if (!commit.current) live.current = crop
+  }, [crop])
+  useEffect(() => () => {
+    clearTimeout(commit.current)
+    commit.current = 0
+  }, [])
+
+  const isDrawn = (id) => {
+    const last = drawn.current.get(id)
+    return last?.scene === scene && last.photo === photo && last.crop === crop
+  }
+  const draw = ({ id, aspect }) => {
+    const result = renderPhoto(photo.canvas, aspect, crop)
+    scene.setPhoto(result, id)
+    drawn.current.set(id, { scene, photo, crop, levels: result.levels })
+  }
+  const drawPlaceholder = ({ id, aspect }) => {
+    if (isDrawn(id)) return
+    scene.setPhoto(renderPlaceholder(aspect, titleFontOf(holder.current)), id)
+    drawn.current.set(id, { scene, photo, crop })
+  }
+
   // Fundalul pozei salvate: simplu, ca marginile ramei să se vadă clar
   const backdrop = shade(frame.backdrop, lit ? 0.6 : 1)
 
@@ -122,32 +166,51 @@ export default function Preview({
   }, [scene, browsing, scroller])
 
   // La răsfoire, poza (sau locul ei) apare pe toate ramele
-  const isShown = useEffectEvent((id) => id === frame.id)
+  const showOnAll = useEffectEvent(() => {
+    if (!photo) {
+      frames.forEach(drawPlaceholder)
+      return []
+    }
+    const missing = frames.filter(({ id }) => !isDrawn(id))
+    for (const { id, aspect } of missing) scene.setPhoto(renderPhoto(photo.canvas, aspect, crop, DRAFT_SIDE), id)
+    // varianta clară vine după ce se termină mișcarea, câte o ramă pe rând
+    return missing.map((item, i) => setTimeout(() => draw(item), 900 + i * 200))
+  })
   useEffect(() => {
     if (!scene || !browsing) return
-    if (!photo) {
-      const font = titleFontOf(holder.current)
-      for (const { id, aspect } of frames) scene.setPhoto(renderPlaceholder(aspect, font), id)
-      return
-    }
-    // Rama din mijloc are deja poza clară; celelalte o primesc după ce se termină mișcarea
-    const others = frames.filter(({ id }) => !isShown(id))
-    for (const { id, aspect } of others) scene.setPhoto(renderPhoto(photo.canvas, aspect, crop, DRAFT_SIDE), id)
-    const timer = setTimeout(() => {
-      for (const { id, aspect } of others) scene.setPhoto(renderPhoto(photo.canvas, aspect, crop), id)
-    }, 900)
-    return () => clearTimeout(timer)
+    const timers = showOnAll()
+    return () => timers.forEach(clearTimeout)
   }, [scene, browsing, photo, crop])
 
-  useEffect(() => {
-    if (!scene || browsing) return
+  const wholeOf = useRef(null)
+  const prepareWhole = useEffectEvent((levels) => {
+    const last = wholeOf.current
+    const same = last?.scene === scene && last.photo === photo &&
+      Math.abs(last.levels.low - levels.low) < 4 && Math.abs(last.levels.range - levels.range) < 4
+    if (same) return
+    scene.setWhole(renderWhole(photo.canvas, levels))
+    wholeOf.current = { scene, photo, levels }
+  })
+  const showCrop = useEffectEvent(() => {
     if (!photo) {
-      scene.setPhoto(renderPlaceholder(frame.aspect, titleFontOf(holder.current)), frame.id)
+      drawPlaceholder(frame)
       return
     }
-    // Ciornă rapidă cât timp se mișcă poza, apoi varianta clară
-    scene.setPhoto(renderPhoto(photo.canvas, frame.aspect, crop, DRAFT_SIDE))
-    const timer = setTimeout(() => scene.setPhoto(renderPhoto(photo.canvas, frame.aspect, crop)), 140)
+    if (!isDrawn(frame.id)) {
+      const moved = wholeOf.current?.scene === scene && wholeOf.current.photo === photo &&
+        scene.movePhoto(cropView(photo.canvas, frame.aspect, live.current))
+      if (!moved) scene.setPhoto(renderPhoto(photo.canvas, frame.aspect, crop, DRAFT_SIDE), frame.id)
+    }
+    return setTimeout(() => {
+      // degetul s-a mișcat între timp: varianta clară se face după ce se oprește
+      if (commit.current) return
+      if (!isDrawn(frame.id)) draw(frame)
+      prepareWhole(drawn.current.get(frame.id).levels)
+    }, 180)
+  })
+  useEffect(() => {
+    if (!scene || browsing) return
+    const timer = showCrop()
     return () => clearTimeout(timer)
   }, [scene, browsing, photo, frame, crop])
 

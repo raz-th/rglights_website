@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { frames } from './frames'
-import { createRoom } from './room'
+import { KEY_POSITION, createRoom, lightLevels } from './room'
 
 /*
  * Scena 3D din editor. Nu știe nimic de React: primește rama, poza, textele și starea
@@ -12,8 +12,17 @@ import { createRoom } from './room'
 const START_ANGLE = -0.42
 const START_TILT = 1.46
 const MAX_ANGLE = 1.15
-const ROOM_FOLLOW = 0.9
-const KEY_POSITION = new THREE.Vector3(-3.5, 6, 5)
+// Cât așteaptă, după ultima schimbare de mărime, până potrivește rezoluția (ms)
+const SETTLE = 120
+// La ce parte din înălțimea ramei privește camera
+const TARGET = 0.48
+// Sub mărimea asta de ecran, umbrele au nevoie de mai puțini pixeli
+const SMALL_SCREEN = 860
+// Peste atâtea milisecunde pe cadru, mișcarea se vede sacadat
+const SLOW_FRAME = 24
+const MIN_RATIO = 1.25
+// La răsfoire încăperea se vede mereu de la aceeași depărtare, oricare ar fi rama din mijloc
+const BROWSE_SIZE = new THREE.Vector3(2.6, 3, 0.6)
 
 /* ---------- Forme ---------- */
 
@@ -129,6 +138,11 @@ export function createScene(canvas, { font, reducedMotion, onPhotoGesture }) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFShadowMap
+  // Umbrele se recalculează doar când se mișcă ceva care le schimbă, nu și cât se mută poza
+  renderer.shadowMap.autoUpdate = false
+  let shadowsDirty = true
+  const small = Math.min(window.innerWidth, window.innerHeight) <= SMALL_SCREEN
+  const anisotropy = Math.min(small ? 4 : 16, renderer.capabilities.getMaxAnisotropy())
   renderer.toneMapping = THREE.ACESFilmicToneMapping
 
   const scene = new THREE.Scene()
@@ -140,8 +154,8 @@ export function createScene(canvas, { font, reducedMotion, onPhotoGesture }) {
   const key = new THREE.DirectionalLight('#FFE8CF', 1.9)
   key.position.copy(KEY_POSITION)
   key.castShadow = true
-  key.shadow.mapSize.set(2048, 1024)
-  key.shadow.radius = 6
+  key.shadow.mapSize.set(small ? 1024 : 2048, small ? 512 : 1024)
+  key.shadow.radius = small ? 3 : 6
   key.shadow.bias = -0.0005
   key.shadow.normalBias = 0.02
   Object.assign(key.shadow.camera, { left: -8, right: 8, top: 5, bottom: -3, near: 1, far: 20 })
@@ -150,13 +164,14 @@ export function createScene(canvas, { font, reducedMotion, onPhotoGesture }) {
   glow.position.set(0, 1.3, 1.5)
   scene.add(ambient, key, glow)
 
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({ opacity: 0.38 }))
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(18, 12), new THREE.ShadowMaterial({ opacity: 0.38 }))
   floor.rotation.x = -Math.PI / 2
   floor.receiveShadow = true
-  // doar pentru poza salvată, care nu are încăperea; altfel umbra cade pe masă
-  floor.visible = false
-  const room = createRoom(renderer.capabilities.getMaxAnisotropy())
-  scene.add(floor, room.group)
+  scene.add(floor)
+  const room = createRoom({ anisotropy, small })
+  // Imaginea încăperii, în spatele canvasului cu tabloul
+  const backdrop = document.createElement('canvas')
+  canvas.before(backdrop)
 
   const controls = new OrbitControls(camera, canvas)
   controls.enablePan = false
@@ -180,6 +195,7 @@ export function createScene(canvas, { font, reducedMotion, onPhotoGesture }) {
   let progress = 0
   let apart = 1
   const modelSize = new THREE.Vector3(1, 1, 1)
+  let roomView = null
   let width = 1
   let height = 1
   // Cât din canvas e acoperit de alte elemente; tabloul se așază în spațiul rămas
@@ -202,15 +218,44 @@ export function createScene(canvas, { font, reducedMotion, onPhotoGesture }) {
       photoMaterial.emissiveIntensity = own
       photoMaterial.color.setScalar(0.8 * (1 - own))
     })
-    ambient.intensity = 1.3 - lit * 0.6
-    key.intensity = 1.9 - lit
-    glow.intensity = lit * 7
+    const levels = lightLevels(lit)
+    ambient.intensity = levels.ambient
+    key.intensity = levels.key
+    glow.intensity = levels.glow
   }
 
-  function tick() {
+  /* Dacă telefonul nu ține pasul, scade rezoluția în trepte, nu fluiditatea */
+  let lastFrame = 0
+  let slowFrames = 0
+  function watchSpeed(now) {
+    const took = now - lastFrame
+    lastFrame = now
+    // pauzele lungi sunt între mișcări, nu cadre lente
+    if (took > 200) return
+    slowFrames = Math.max(0, slowFrames + (took > SLOW_FRAME ? 1 : -1))
+    const ratio = renderer.getPixelRatio()
+    if (slowFrames < 12 || ratio <= MIN_RATIO) return
+    slowFrames = 0
+    renderer.setPixelRatio(Math.max(MIN_RATIO, ratio - 0.25))
+  }
+
+  let sized = false
+  let nextSize = null
+  let settleAt = 0
+  function tick(now) {
     request = 0
     if (disposed) return
+    watchSpeed(now)
     let moving = false
+    if (nextSize) {
+      setView(...nextSize)
+      nextSize = null
+      settleAt = now + SETTLE
+    }
+    if (settleAt) {
+      if (now >= settleAt) setSize(width, height)
+      else moving = true
+    }
     if (lit !== litTarget) {
       const step = reducedMotion ? 1 : 0.06
       lit = Math.abs(litTarget - lit) <= step ? litTarget : lit + Math.sign(litTarget - lit) * step
@@ -254,8 +299,7 @@ export function createScene(canvas, { font, reducedMotion, onPhotoGesture }) {
     }
     // cu amortizare, update() întoarce true cât timp camera încă se mișcă
     if (controls.update()) moving = true
-    turnRoom()
-    renderer.render(scene, camera)
+    if (draw()) moving = true
     if (moving) invalidate()
   }
 
@@ -440,9 +484,12 @@ export function createScene(canvas, { font, reducedMotion, onPhotoGesture }) {
     mat[slot]?.dispose()
     const texture = new THREE.CanvasTexture(source)
     texture.colorSpace = THREE.SRGBColorSpace
-    texture.anisotropy = renderer.capabilities.getMaxAnisotropy()
+    texture.anisotropy = anisotropy
+    // shaderul se schimbă doar la prima textură
+    if (!mat[slot]) mat.needsUpdate = true
     mat[slot] = texture
-    mat.needsUpdate = true
+    // trimisă la placa video acum, nu în mijlocul unei mișcări
+    renderer.initTexture(texture)
   }
 
   function paintTexts({ inks, slots, texts }) {
@@ -474,20 +521,23 @@ export function createScene(canvas, { font, reducedMotion, onPhotoGesture }) {
 
   /* Așază modelele în șir și camera la depărtarea la care cel din mijloc încape întreg */
   function arrange() {
+    shadowsDirty = true
     const before = models[Math.floor(progress)]
     const after = models[Math.ceil(progress)]
     modelSize.lerpVectors(before.size, after.size, progress % 1)
 
     const free = Math.max(0.2, (height - inset.top - inset.bottom) / height)
     const tangent = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
-    const distance =
-      Math.max(modelSize.y / 2 / (tangent * free), modelSize.x / 2 / (tangent * camera.aspect)) * (1.15 + apart * 0.17) + modelSize.z
+    const distanceFor = (size) =>
+      Math.max(size.y / 2 / (tangent * free), size.x / 2 / (tangent * camera.aspect)) * (1.15 + apart * 0.17) + size.z
+    const distance = distanceFor(modelSize)
+    const roomSize = BROWSE_SIZE.clone().lerp(modelSize, apart)
+    roomView = { distance: distanceFor(roomSize), target: roomSize.y * TARGET }
     const direction = camera.position.clone().sub(controls.target).setLength(distance)
-    controls.target.set(0, modelSize.y * 0.48, 0)
+    controls.target.set(0, modelSize.y * TARGET, 0)
     camera.position.copy(controls.target).add(direction)
     scene.fog.near = distance
     scene.fog.far = distance + 11
-    room.fit(distance, tangent * camera.aspect)
     camera.setViewOffset(width, height, 0, (inset.bottom - inset.top) / 2, width, height)
 
     // Vecinii stau la marginea ecranului, oricât de lat ar fi, pe direcția dreapta a camerei
@@ -503,21 +553,72 @@ export function createScene(canvas, { font, reducedMotion, onPhotoGesture }) {
   }
 
   /*
-   * Camera e cea care se rotește în jurul tabloului, iar încăperea vine după ea aproape cu totul:
+   * Camera se rotește în jurul tabloului, iar lumina vine după ea. Încăperea stă pe loc pe ecran:
    * pare că se întoarce tabloul pe masă, iar planta și cărțile nu ajung niciodată în fața lui.
    */
-  function turnRoom() {
-    const angle = controls.getAzimuthalAngle() * ROOM_FOLLOW
-    room.group.rotation.y = angle
+  let lightAngle = null
+  function turnLight() {
+    const angle = controls.getAzimuthalAngle()
+    if (Math.abs(angle - (lightAngle ?? 99)) < 0.0001) return
+    lightAngle = angle
+    shadowsDirty = true
     key.position.copy(KEY_POSITION).applyAxisAngle(camera.up, angle)
   }
 
-  function setSize(nextWidth, nextHeight) {
+  function renderFrames() {
+    renderer.shadowMap.needsUpdate = shadowsDirty
+    shadowsDirty = false
+    renderer.render(scene, camera)
+  }
+
+  /*
+   * Încăperea e partea scumpă și aproape nemișcată. Cât se schimbă, e desenată la fiecare cadru, sub tablou;
+   * când stă, rămâne ca imagine pe canvasul din spate și se redesenează doar tabloul cu umbra lui.
+   * Întoarce true dacă imaginea încă nu e făcută și mai trebuie un cadru.
+   */
+  let roomState = ''
+  let roomSaved = false
+  function draw() {
+    turnLight()
+    const view = { ...roomView, tilt: controls.getPolarAngle(), fov: camera.fov, aspect: camera.aspect, width, height, shift: (inset.bottom - inset.top) / 2 }
+    const state = [...Object.values(view), lit, renderer.getPixelRatio(), room.version].map((value) => value.toFixed(4)).join()
+    if (state !== roomState) {
+      roomState = state
+      roomSaved = false
+      room.render(renderer, view, lit)
+      renderer.autoClear = false
+      renderer.clearDepth()
+      renderFrames()
+      renderer.autoClear = true
+      return true
+    }
+    if (!roomSaved) {
+      room.render(renderer, view, lit)
+      backdrop.width = canvas.width
+      backdrop.height = canvas.height
+      backdrop.getContext('2d').drawImage(canvas, 0, 0)
+      roomSaved = true
+    }
+    renderFrames()
+    return false
+  }
+
+  function setView(nextWidth, nextHeight) {
     width = nextWidth
     height = nextHeight
-    renderer.setSize(width, height, false)
     camera.aspect = width / height
     arrange()
+  }
+
+  /*
+   * Schimbarea rezoluției canvasului e scumpă. Cât se animă lățimea, se schimbă doar cadrul camerei,
+   * iar CSS-ul întinde imaginea la loc; rezoluția potrivită vine o singură dată, la sfârșit.
+   */
+  function setSize(nextWidth, nextHeight) {
+    settleAt = 0
+    roomState = ''
+    renderer.setSize(nextWidth, nextHeight, false)
+    setView(nextWidth, nextHeight)
   }
 
   /* ---------- Poza mutată cu degetele ---------- */
@@ -642,6 +743,9 @@ export function createScene(canvas, { font, reducedMotion, onPhotoGesture }) {
   applyLight()
   arrange()
 
+  // Poza întreagă, folosită cât e mutată; texturile cărora le ține locul așteaptă în `framed`, pe model
+  let whole = null
+
   const findModel = (id) => models.find((model) => model.id === id)
 
   return {
@@ -652,6 +756,19 @@ export function createScene(canvas, { font, reducedMotion, onPhotoGesture }) {
         invalidate()
         onStep(share)
       })
+      if (disposed) return
+      // Un cadru cu toate ramele, cât ține ecranul de încărcare: altfel prima răsfoire se poticnește
+      const shown = models.map(({ group }) => group.visible)
+      const setAll = (visible, culled) => models.forEach(({ group }, i) => {
+        group.visible = visible ?? shown[i]
+        group.traverse((object) => {
+          object.frustumCulled = culled
+        })
+      })
+      setAll(true, false)
+      renderFrames()
+      setAll(null, true)
+      shadowsDirty = true
     },
     setFrame(id) {
       if (disposed || active?.id === id) return
@@ -684,10 +801,50 @@ export function createScene(canvas, { font, reducedMotion, onPhotoGesture }) {
     },
     setPhoto(textures, id = active.id) {
       if (disposed) return
-      const { photoMaterial } = findModel(id)
+      const model = findModel(id)
+      const { photoMaterial } = model
+      // poza întreagă e comună și rămâne pregătită pentru mișcarea următoare
+      if (whole && photoMaterial.map === whole.map) {
+        Object.assign(photoMaterial, model.framed)
+        model.framed = null
+      }
       setTexture(photoMaterial, 'emissiveMap', textures.lit)
       setTexture(photoMaterial, 'map', textures.unlit)
       invalidate()
+    },
+    /* Pregătește poza întreagă, trimisă din timp la placa video ca prima mișcare să nu se poticnească */
+    setWhole(textures) {
+      if (disposed) return
+      const next = {}
+      setTexture(next, 'emissiveMap', textures.lit)
+      setTexture(next, 'map', textures.unlit)
+      const holder = whole && models.find(({ photoMaterial }) => photoMaterial.map === whole.map)
+      if (holder) {
+        next.map.repeat.copy(whole.map.repeat)
+        next.map.offset.copy(whole.map.offset)
+        next.emissiveMap.repeat.copy(whole.map.repeat)
+        next.emissiveMap.offset.copy(whole.map.offset)
+        Object.assign(holder.photoMaterial, { map: next.map, emissiveMap: next.emissiveMap })
+      }
+      whole?.map.dispose()
+      whole?.emissiveMap.dispose()
+      whole = next
+    },
+    /* Arată partea dată din poza întreagă; întoarce false dacă nu e pregătită */
+    movePhoto({ repeat, offset }) {
+      if (disposed || !whole) return false
+      const { photoMaterial } = active
+      if (photoMaterial.map !== whole.map) {
+        active.framed = { map: photoMaterial.map, emissiveMap: photoMaterial.emissiveMap }
+        photoMaterial.map = whole.map
+        photoMaterial.emissiveMap = whole.emissiveMap
+      }
+      for (const texture of [whole.map, whole.emissiveMap]) {
+        texture.repeat.set(...repeat)
+        texture.offset.set(...offset)
+      }
+      invalidate()
+      return true
     },
     setTexts(next) {
       if (disposed) return
@@ -712,11 +869,13 @@ export function createScene(canvas, { font, reducedMotion, onPhotoGesture }) {
       turnTarget = THREE.MathUtils.clamp(from + amount, -MAX_ANGLE, MAX_ANGLE)
       invalidate()
     },
+    /* Mărimea nouă se aplică la cadrul următor, ca pe durata animației să se deseneze o dată pe cadru */
     resize(nextWidth, nextHeight) {
       if (disposed || !nextWidth || !nextHeight) return
-      setSize(nextWidth, nextHeight)
-      // desenează imediat: altfel canvasul redimensionat clipește gol
-      renderer.render(scene, camera)
+      // prima mărime e pusă direct: restul scenei se așază după ea
+      if (!sized) setSize(nextWidth, nextHeight)
+      else nextSize = [nextWidth, nextHeight]
+      sized = true
       invalidate()
     },
     setInset(next) {
@@ -745,10 +904,8 @@ export function createScene(canvas, { font, reducedMotion, onPhotoGesture }) {
       setAngle(0)
       setSize(1200, 1200)
       camera.lookAt(controls.target)
-      room.group.visible = false
-      floor.visible = true
-      key.position.copy(KEY_POSITION)
-      renderer.render(scene, camera)
+      turnLight()
+      renderFrames()
       const image = document.createElement('canvas')
       image.width = canvas.width
       image.height = canvas.height
@@ -756,15 +913,13 @@ export function createScene(canvas, { font, reducedMotion, onPhotoGesture }) {
       context.fillStyle = background
       context.fillRect(0, 0, image.width, image.height)
       context.drawImage(canvas, 0, 0)
-      room.group.visible = true
-      floor.visible = false
       renderer.setPixelRatio(saved.ratio)
       Object.assign(inset, { top: saved.top, bottom: saved.bottom })
       camera.position.copy(saved.position)
       setSize(saved.width, saved.height)
       camera.lookAt(controls.target)
-      turnRoom()
-      renderer.render(scene, camera)
+      draw()
+      invalidate()
       return new Promise((resolve) => image.toBlob(resolve, 'image/png'))
     },
     dispose() {
@@ -773,7 +928,12 @@ export function createScene(canvas, { font, reducedMotion, onPhotoGesture }) {
       cancelAnimationFrame(gestureRequest)
       controls.dispose()
       disposeModels()
+      for (const textures of [whole, ...models.map(({ framed }) => framed)]) {
+        textures?.map?.dispose()
+        textures?.emissiveMap?.dispose()
+      }
       room.dispose()
+      backdrop.remove()
       floor.geometry.dispose()
       floor.material.dispose()
       renderer.dispose()
